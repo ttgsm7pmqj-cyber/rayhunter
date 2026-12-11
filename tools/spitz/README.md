@@ -1,0 +1,45 @@
+# Rayhunter on the GL.iNet Spitz AX
+
+This directory adds a manual LTE diagnostic recorder for a GL-X3000NR with a Quectel RM520N-GL. It reads the stock USB diagnostic port on the router and writes QMDL files that Rayhunter can analyse. The reference installation pairs this recorder with EFF’s standalone Linux AArch64 `rayhunter-check` v0.13.0. [EFF release and checksums](https://github.com/EFForg/rayhunter/releases/tag/v0.13.0)
+
+## Use on the router
+
+In a root shell, change to the installed directory and read the modem status. This works without a SIM.
+
+```sh
+cd /usr/local/lib/rayhunter-spitz
+sha256sum -c SHA256SUMS
+./rayhunter-capture --status
+```
+
+For an ordinary LTE recording, put an active nano-SIM in the selected slot while the router is powered off. Power it back on and wait for cellular registration. Keep this shell connected for the capture. [GL.iNet setup guide](https://docs.gl-inet.com/router/en/4/user_guide/gl-x3000/#how-to-set-up-spitz-ax)
+
+```sh
+umask 077
+session=$(mktemp -d /tmp/rayhunter-lte-XXXXXX) || exit 1
+if ./rayhunter-capture --capture 60 "$session/lte.qmdl"; then
+    if [ -s "$session/lte.qmdl" ]; then
+        ./rayhunter-check --path "$session/lte.qmdl" --show-skipped --json "$session/report.json"
+    else
+        echo "No LTE signalling recorded in this interval."
+    fi
+fi
+```
+
+The recorder accepts 1–300 seconds and creates a new file. The output is limited to 8 MiB. It saves LTE RRC plus incoming and outgoing LTE EMM and ESM signalling. Other diagnostic traffic is discarded. Captures in `/tmp` are private and disappear on reboot. Copy any wanted session to private storage before switching the router off. A zero-message report needs another recording during normal cellular use.
+
+The capture command reads the current LTE log mask, adds any missing requested bits and verifies the resulting mask. On normal stop or a handled interruption, it reads the mask again and restores its prior value if it still owns the change. Its closing summary gives the mask and terminal results. Unexpected replies or an occupied diagnostic port stop the operation. Keep one diagnostic client active at a time. The command runs in the foreground. An abrupt power loss or a forced kill can prevent its cleanup.
+
+## Build
+
+Build on Linux with a C11 compiler, or cross-compile for the stock router from this directory. The cross build used Zig 0.14.1.
+
+```sh
+zig cc -target aarch64-linux-musl -static -Os -s -std=c11 -Wall -Wextra -Werror \
+    rayhunter-capture.c -o rayhunter-capture
+python3 -B test-capture.py
+```
+
+For the analyser, use the `rayhunter-check-linux-aarch64/rayhunter-check` member of EFF’s `rayhunter-v0.13.0-linux-aarch64.zip`. The release ZIP SHA-256 is `dc81d8d6610c3785f7959d23541e109d7191f53c3d8752192cb9e8183e269267`. The checker SHA-256 is `40ec7dd9574f98820cf8c14d4716021f0f2b8c1b60676b7ab41ab5ecd7a0b9de`. [EFF v0.13.0 assets](https://github.com/EFForg/rayhunter/releases/tag/v0.13.0)
+
+The target case uses USB device `2c7c:0801`, interface 00, at `/dev/ttyUSB0`. Network data can continue through the modem’s PCIe interface. The recorder runs on the OpenWrt host. It requires no modification to the modem firmware. Its LTE output is intended for the separate analyser. A live alerting daemon, a web interface and standalone 5G analysis are outside this manual workflow. [Quectel USB interface guide](https://www.quectel.com/content/uploads/2024/04/Quectel_UMTS_LTE_5G_Linux_USB_Driver_User_Guide_V3.2.pdf#page=16)
