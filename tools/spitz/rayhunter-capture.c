@@ -32,6 +32,8 @@ enum {
     DIAG_VERSION = 0x00,
     DIAG_LOG = 0x10,
     DIAG_LOG_CONFIG = 0x73,
+    DIAG_MULTI_RADIO = 0x98,
+    MULTI_RADIO_HEADER = 8,
     LOG_SET_MASK = 3,
     LOG_GET_MASK = 4,
     LTE_EQUIPMENT = 11,
@@ -731,13 +733,24 @@ static int stream_capture(struct serial *serial, int output, unsigned seconds, s
                 error == EINTR ? "signal" : "read_error";
             break;
         }
-        int index = log_index(serial->frame, size);
+        /* read_frame verified the outer CRC. The RM520N can wrap one DIAG
+         * packet without an inner CRC. Reframe only validated LTE logs. */
+        const uint8_t *packet = serial->frame;
+        if (packet[0] == DIAG_MULTI_RADIO) {
+            if (size <= MULTI_RADIO_HEADER) {
+                result->bad_logs++;
+                continue;
+            }
+            packet += MULTI_RADIO_HEADER;
+            size -= MULTI_RADIO_HEADER;
+        }
+        int index = log_index(packet, size);
         if (index == -1) {
             result->other_frames++;
         } else if (index == -2) {
             result->bad_logs++;
         } else {
-            int saved = save_frame(output, serial->frame, size, result);
+            int saved = save_frame(output, packet, size, result);
             if (saved > 0) {
                 result->stop = "byte_limit";
                 error = 0;

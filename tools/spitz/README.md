@@ -2,6 +2,8 @@
 
 This directory adds a manual LTE diagnostic recorder for a GL-X3000NR with a Quectel RM520N-GL. It reads the stock USB diagnostic port on the router and writes QMDL files that Rayhunter can analyse. The reference installation pairs this recorder with EFF’s standalone Linux AArch64 `rayhunter-check` v0.13.0. [EFF release and checksums](https://github.com/EFForg/rayhunter/releases/tag/v0.13.0)
 
+The recorder accepts plain DIAG logs and logs inside a single [eight-byte multi-radio header](https://github.com/lukejenkins/cellular/blob/main/diag-encapsulations-and-oracles.md#52-0x98--the-multi-radio-wrapper) (`0x98`). It checks the outer frame checksum before removing the header, validates the LTE record, then writes plain QMDL with a fresh checksum. Earlier builds counted wrapped messages as `other_frames` and could produce an empty file even on a registered modem.
+
 ## Use on the router
 
 In a root shell, change to the installed directory and read the modem status. This works without a SIM.
@@ -26,7 +28,7 @@ if ./rayhunter-capture --capture 60 "$session/lte.qmdl"; then
 fi
 ```
 
-The recorder accepts 1–300 seconds and creates a new file. The output is limited to 8 MiB. It saves LTE RRC plus incoming and outgoing LTE EMM and ESM signalling. Other diagnostic traffic is discarded. Captures in `/tmp` are private and disappear on reboot. Copy any wanted session to private storage before switching the router off. A zero-message report needs another recording during normal cellular use.
+The recorder accepts 1–300 seconds and creates a new file. The output is limited to 8 MiB. It saves LTE RRC plus incoming and outgoing LTE EMM and ESM signalling. Other diagnostic traffic is discarded. Captures in `/tmp` disappear on reboot. Keep recordings and reports private because they may contain subscriber or cell identifiers. A zero-message report needs another recording during normal cellular use.
 
 The capture command reads the current LTE log mask, adds any missing requested bits and verifies the resulting mask. On normal stop or a handled interruption, it reads the mask again and restores its prior value if it still owns the change. Its closing summary gives the mask and terminal results. Unexpected replies or an occupied diagnostic port stop the operation. Keep one diagnostic client active at a time. The command runs in the foreground. An abrupt power loss or a forced kill can prevent its cleanup.
 

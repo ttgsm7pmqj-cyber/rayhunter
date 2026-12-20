@@ -58,9 +58,9 @@ def add_lte_mask(mask):
     return bytes(result)
 
 
-def nas_frame(code):
+def nas_frame(code, prefix=b""):
     # A small NAS record with body bytes that force HDLC escaping.
-    return frame(struct.pack("<BBHHHQ", 0x10, 0, 19, 19, code, 0) + b"\x01\x0f\x00\x00\x07\x7d\x7e")
+    return frame(prefix + struct.pack("<BBHHHQ", 0x10, 0, 19, 19, code, 0) + b"\x01\x0f\x00\x00\x07\x7d\x7e")
 
 
 class SerialModem:
@@ -212,6 +212,28 @@ class TestCapture(unittest.TestCase):
         self.assertIn("mask=verified_original termios=verified_original file=valid_prefix", out)
         self.assertEqual(output.read_bytes(), accepted)
         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+
+    def test_multi_radio_logs_are_saved_as_plain_qmdl(self):
+        output = self.root / "wrapped.qmdl"
+        modem = SerialModem(self, ["--capture", "1", output])
+        self.begin_capture(modem)
+        prefix = bytes.fromhex("98 01 00 00 01 00 00 00")
+        codes = (0xB0E2, 0xB0E3, 0xB0EC, 0xB0ED)
+        wrapped = frame(prefix + RRC)
+        bad_crc = wrapped[:1] + b"\x02" + wrapped[2:]
+        malformed = frame(prefix + RRC[:-1]) + frame(prefix + b"\x10")
+        ignored = (frame(prefix + prefix + RRC) + frame(b"\x80" + prefix[1:] + RRC)
+                   + frame(prefix + b"\x79") + nas_frame(0xB0EB, prefix))
+        truncated = b"".join(frame(prefix[:i]) for i in range(1, len(prefix) + 1))
+        valid = wrapped + b"".join(nas_frame(code, prefix) for code in codes) + frame(RRC)
+        modem.write(bad_crc + malformed + ignored + truncated + valid, fragment=True)
+        self.restore_original(modem)
+        out, err = modem.finish(0)
+        self.assertEqual(err, "")
+        self.assertIn("stop=duration frames=6", out)
+        self.assertIn("bad_frames=1 bad_logs=10 other_frames=4 rrc=2 esm_in=1 esm_out=1 emm_in=1 emm_out=1", out)
+        self.assertIn("mask=verified_original termios=verified_original file=valid_prefix", out)
+        self.assertEqual(output.read_bytes(), frame(RRC) + b"".join(nas_frame(c) for c in codes) + frame(RRC))
 
     def test_refuses_mask_with_wrong_length_without_creating_file(self):
         output = self.root / "unsupported.qmdl"
