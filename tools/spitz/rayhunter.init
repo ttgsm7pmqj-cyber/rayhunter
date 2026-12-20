@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+START=99
+STOP=09
+USE_PROCD=1
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /usr/local/lib/rayhunter-monitor
+    procd_set_param term_timeout 20
+    procd_set_param respawn 120 10 3
+    procd_close_instance
+}
+
+extra_command "summary" "Show current activity, last window and latest warning this boot"
+summary() {
+    local dir=/var/run/rayhunter
+    cat "$dir/state" || return 1
+    [ ! -f "$dir/last" ] || cat "$dir/last"
+    if [ -f "$dir/warning" ]; then
+        printf 'latest_warning '
+        cat "$dir/warning"
+    fi
+}
