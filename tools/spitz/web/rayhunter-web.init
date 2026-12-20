@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+START=99
+STOP=08
+USE_PROCD=1
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /usr/local/lib/rayhunter-web/rayhunter-web
+    procd_set_param env GOMAXPROCS=1 GOMEMLIMIT=32MiB
+    procd_set_param respawn 120 10 3
+    procd_close_instance
+}

@@ -6,6 +6,7 @@
     import AnalysisStatus from './AnalysisStatus.svelte';
     import AnalysisView from './AnalysisView.svelte';
     import RecordingControls from './RecordingControls.svelte';
+    import RecordingCard from './RecordingCard.svelte';
     let {
         entry,
         current,
@@ -43,21 +44,10 @@
     }
 </script>
 
-<div
-    class="{status_row_color} {status_border_color} drop-shadow p-4 flex flex-col gap-2 border rounded-md flex-1 overflow-x-auto overflow-y-hidden"
->
-    {#if current}
-        <div class="flex flex-row justify-between gap-2">
-            <span class="text-xl mb-2">Current Recording</span>
-            <span class=""
-                ><AnalysisStatus
-                    onclick={toggle_analysis_visibility}
-                    {entry}
-                    {analysis_visible}
-                /></span
-            >
-        </div>
-    {/if}
+<RecordingCard colors="{status_row_color} {status_border_color}" {current}>
+    {#snippet indicator()}
+        <AnalysisStatus onclick={toggle_analysis_visibility} {entry} {analysis_visible} />
+    {/snippet}
     <div class="flex flex-col">
         <div class="flex flex-row justify-between">
             <span class="font-bold">ID: {entry.name}</span>
@@ -98,4 +88,4 @@
     <div class="border-b {analysis_visible ? '' : 'hidden'}">
         <AnalysisView {entry} {manager} {current} />
     </div>
-</div>
+</RecordingCard>

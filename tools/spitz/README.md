@@ -31,6 +31,36 @@ To turn off automatic startup and stop the current recording, run both commands 
 /etc/init.d/rayhunter summary
 ```
 
+## Phone dashboard
+
+The optional Spitz build of the original Rayhunter Svelte interface uses the monitor above. Connect to the Spitz's main Wi-Fi and open [http://192.168.8.1:8081/](http://192.168.8.1:8081/). The stock web server already uses port 8080 on the reference router. The dashboard starts separately under `procd` and binds only to `br-lan` at the stated IPv4 address. It requires the default LAN subnet `192.168.8.0/24`. No port forwarding or internet service is needed.
+
+Anyone on that LAN can read recording progress, recent counts, warnings, cached RSSI when available and system statistics. Use this HTTP interface on a trusted private network. An independent owner code is needed to stop or start monitoring. Enter it only on the intended router. These buttons leave the boot setting unchanged. Stopping discards the current partial window. Both services run on the Spitz, so closing the browser leaves recording active.
+
+Expand a row in **History** for a downloadable JSON summary. The dashboard remembers the last 60 observed windows in memory, starting with the latest one available when the web process starts. The most recent warning counts remain visible from the monitor until reboot or replacement by a newer warning. The web adapter reads only aggregate fields and the size of the current file. Raw recordings, detailed warning reports, system logs and router configuration stay off the web interface.
+
+### Building the Spitz variant
+
+From the checkout root, use Node.js with npm and Go 1.23 or later. The standard web build is still the default.
+
+```sh
+(cd daemon/web && npm ci && npm test && VITE_SPITZ=1 npm run build)
+(cd tools/spitz/web && go test ./... && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+    go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /tmp/rayhunter-web .)
+```
+
+On the matching router, place the executable and `daemon/web/build/{index.html.gz,favicon.png,rayhunter_text.png,rayhunter_orca_only.png}` in `/usr/local/lib/rayhunter-web/`. Use root ownership, mode 700 for the directory and executable, and 600 for data. For optional controls, generate a separate random 16-character lowercase alphanumeric code on a trusted computer. Store its SHA-256 digest (hash the code without a newline) as 64 hexadecimal characters in `control.sha256` in that directory. Keep the actual code private. Omit the digest for read-only operation.
+
+Check port 8081 is available. Install `tools/spitz/web/rayhunter-web.init` as root-owned `/etc/init.d/rayhunter-web` with mode 755. Verify the files before enabling. Restart the web service after any asset or code change.
+
+```sh
+/etc/init.d/rayhunter-web enable
+/etc/init.d/rayhunter-web start
+/etc/init.d/rayhunter-web status
+```
+
+To remove dashboard access while leaving monitoring active, run `/etc/init.d/rayhunter-web disable` and `/etc/init.d/rayhunter-web stop`.
+
 ## Use on the router
 
 For manual recording, stop any running monitor first and wait for it to release the port. In a root shell, change to the installed directory and read the modem status. This works without a SIM.
