@@ -61,6 +61,34 @@ Check port 8081 is available. Install `tools/spitz/web/rayhunter-web.init` as ro
 
 To remove dashboard access while leaving monitoring active, run `/etc/init.d/rayhunter-web disable` and `/etc/init.d/rayhunter-web stop`.
 
+## Pushover alerts
+
+The optional `rayhunter-pushover` service watches the automatic monitor's latest checked warning. With internet access and a correct clock, the Spitz sends an outbound HTTPS notification to [Pushover](https://pushover.net/api). Your phone can be on another network. The dashboard remains on the LAN. The service opens no ports and leaves connection selection and mobile data settings alone.
+
+The message says “Your router detected a Rayhunter warning. Review the local dashboard.” Pushover receives the app token, user key, device name, title and fixed message. Capture files, subscriber details and cell identifiers stay on the router. Use your own account and a dedicated [application token](https://pushover.net/apps/build). If the selected device is renamed or disabled, [Pushover can deliver to other active devices on that account](https://pushover.net/api#identifiers).
+
+Build with Go 1.23 or later from the checkout root.
+
+```sh
+(cd tools/spitz/pushover && go test ./... && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+    go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /tmp/rayhunter-pushover .)
+```
+
+Install the executable in `/usr/local/lib/rayhunter-pushover/` with root ownership and mode 700 for both the directory and executable. Install `tools/spitz/pushover/rayhunter-pushover.init` as `/etc/init.d/rayhunter-pushover` with root ownership and mode 755. Use a private editor or encrypted transfer to provision a root-owned mode 600 file named `credentials.json` inside the service directory. It must contain a JSON object with three string fields, `token`, `user` and `device`. Verify the phone's exact registered name with [Pushover](https://pushover.net/). Keep keys out of shell arguments, console logs and the checkout.
+
+```sh
+/etc/init.d/rayhunter-pushover enable
+/etc/init.d/rayhunter-pushover start
+/etc/init.d/rayhunter-pushover status
+/etc/init.d/rayhunter-pushover summary
+```
+
+When `Paired` is true the local file passed format and permission checks. Run `/etc/init.d/rayhunter-pushover test_push` once to request a labelled test. Check the summary again after a few seconds. An `accepted` result means Pushover queued the message. Check the phone separately.
+
+The service polls every five seconds. It ignores old warnings at pairing, alerts on the first new warning and combines further warnings for five minutes. During outages or HTTP 5xx errors it retries the newest pending warning with increasing delays of 30 seconds to five minutes. Pending items expire after 24 hours or a reboot. Service restarts retain the pending state in RAM. A rejection or ambiguous result stops retries for that event. A crash during a send can lose an alert, and retries after a server failure can duplicate one. Treat an alert as a reason to check the dashboard. Silence cannot establish safety.
+
+To stop notifications without affecting the monitor or dashboard, run `/etc/init.d/rayhunter-pushover disable` and `/etc/init.d/rayhunter-pushover stop`. Revoke the dedicated app token if you retire the router.
+
 ## Use on the router
 
 For manual recording, stop any running monitor first and wait for it to release the port. In a root shell, change to the installed directory and read the modem status. This works without a SIM.

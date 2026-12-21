@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+START=99
+STOP=07
+USE_PROCD=1
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /usr/local/lib/rayhunter-pushover/rayhunter-pushover
+    procd_set_param env GOMAXPROCS=1 GOMEMLIMIT=24MiB
+    procd_set_param respawn 120 10 3
+    procd_set_param term_timeout 15
+    procd_close_instance
+}
+
+extra_command "summary" "Show pairing and delivery status for this boot"
+summary() {
+    cat /var/run/rayhunter-pushover/status
+}
+
+extra_command "test_push" "Request a labelled Pushover test on the paired account"
+test_push() {
+    /usr/local/lib/rayhunter-pushover/rayhunter-pushover --test
+}
