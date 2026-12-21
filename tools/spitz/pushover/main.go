@@ -148,7 +148,9 @@ func uptime() (int64, error) {
 	return strconv.ParseInt(secs, 10, 64)
 }
 
-func watch() error {
+type deliverFunc func(credentials, bool, int64) string
+
+func watch(deliver deliverFunc) error {
 	if err := os.Mkdir(runtimeDir, 0700); err != nil && !os.IsExist(err) {
 		return err
 	}
@@ -195,14 +197,14 @@ func watch() error {
 		s.Paired = paired
 		if paired {
 			data, _ := readPrivate(monitor + "/warning")
-			if err = s.Warning.advance(now, warningTime(data, now), save, func() string { return send(c, false) }); err != nil {
+			if err = s.Warning.advance(now, warningTime(data, now), save, func() string { return deliver(c, false, s.Warning.Seen) }); err != nil {
 				return err
 			}
 			var test int64
 			if os.Remove(testRequest) == nil {
 				test = now
 			}
-			if err = s.Test.advance(now, test, save, func() string { return send(c, true) }); err != nil {
+			if err = s.Test.advance(now, test, save, func() string { return deliver(c, true, s.Test.Seen) }); err != nil {
 				return err
 			}
 		}
@@ -215,9 +217,9 @@ func watch() error {
 	}
 }
 
-func run() error {
+func run(deliver deliverFunc) error {
 	if len(os.Args) == 1 {
-		return watch()
+		return watch(deliver)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "--test" && privateDir(runtimeDir) {
 		if _, ok := account(); !ok {
@@ -234,11 +236,4 @@ func run() error {
 		return nil
 	}
 	return os.ErrInvalid
-}
-
-func main() {
-	if run() != nil {
-		fmt.Fprintln(os.Stderr, "Rayhunter Pushover unavailable. Check setup and service status.")
-		os.Exit(1)
-	}
 }

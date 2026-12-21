@@ -89,6 +89,18 @@ The service polls every five seconds. It ignores old warnings at pairing, alerts
 
 To stop notifications without affecting the monitor or dashboard, run `/etc/init.d/rayhunter-pushover disable` and `/etc/init.d/rayhunter-pushover stop`. Revoke the dedicated app token if you retire the router.
 
+### Optional SIM fallback for notifications
+
+On the stock GL-X3000NR running 4.7.4, the optional `cellular` helper can send a warning or a requested test when the **Ethernet WAN cable is disconnected**. The LAN ports can stay connected. If the WAN cable has a link but its upstream internet is broken, the notifier waits for connectivity. A working Wi-Fi uplink also takes priority over dialing.
+
+This mode requires the registered home network on slot 1, a compatible active IPv4 data context, no competing cellular profile or session, and the stock interfaces and tools. It refuses roaming. The helper uses the existing context without editing the APN, saved SIM, WAN or multi-WAN settings. It closes the data session after each attempt. Keep ordinary mobile broadband disabled in the GL.iNet settings if you want notification-only data use.
+
+The helper blocks forwarding and unmarked traffic on the modem interface before dialing. It obtains a private DHCP lease and installs a temporary route for the notifier's marked and device-bound DNS and HTTPS sockets. The sender resolves only the Pushover API name, checks the server certificate using the system clock and sends the usual fixed message. The helper skips dialing if the clock predates its installation. After a long time without power, connect WAN for time sync if the date is wrong.
+
+Build the Linux notifier as above. Run `python3 -B tools/spitz/pushover/test-cellular.py` on the build host for the offline scenarios. On the router, check the date and install `tools/spitz/pushover/cellular` as a root-owned mode 700 file next to the executable. Install the startup script at the same time or later so the stock boot-time fallback has a recent timestamp. Keep an accurate clock. Never place Pushover credentials in the helper.
+
+The normal warning grouping still applies. A failed mobile connection can get one more dial for the same warning, with at least two minutes between attempts. A test gets one dial. A queued alert can still go over Ethernet when it returns. Cellular charges can include connection setup and minimum billing increments. For the last attempt, check `/var/run/rayhunter-pushover/mobile-status` as root. A value of `cleanup=0` means the helper could not confirm shutdown and blocks another session. Check the cellular state before resuming. To disable only this fallback, wait until the session has closed and move `cellular` out of the installation directory.
+
 ## Use on the router
 
 For manual recording, stop any running monitor first and wait for it to release the port. In a root shell, change to the installed directory and read the modem status. This works without a SIM.
